@@ -22,6 +22,8 @@ Rectangle {
   // Whether the list has a keyboard selection. Enter and Delete act on it
   // only then; with none they edit the query as usual.
   property bool hasSelection: false
+  // Whether the selected row is open to its full text.
+  property bool selectionOpen: false
   // Whether a removal can be undone. Ctrl+Z goes to the panel only then; with
   // none it undoes typing as usual.
   property bool canUndo: false
@@ -33,7 +35,8 @@ Rectangle {
   signal groupNavigateRequested(int delta)
   signal activateRequested()
   signal deleteRequested(bool wholeGroup)
-  signal collapseRequested(bool collapse)
+  signal foldRequested(bool fold)
+  signal textOpenRequested(bool open)
   signal clearSelectionRequested()
   // A footer action by its Shortcuts.actions name: markRead, closeAll, clear,
   // undo, expandAll, collapseAll.
@@ -124,23 +127,24 @@ Rectangle {
       event.accepted = true
     }
 
-    // Left/Right fold the selected row's group, but only with an empty query:
-    // with text they move the caret.
+    // Left/Right fold and unfold the selected row and its group. With a query
+    // they move the caret, except where a match is being read: Right at the
+    // end of the query, where the caret has nowhere to go, opens the selected
+    // row's full text, and Left closes it again.
+    readonly property int editing: Qt.ShiftModifier | Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier
+
     Keys.onLeftPressed: function(event) {
-      if (!root.hasSelection || input.text !== "") {
-        event.accepted = false
-        return
-      }
-      root.collapseRequested(true)
       event.accepted = true
+      if (root.hasSelection && input.text === "") root.foldRequested(true)
+      else if (root.selectionOpen && !(event.modifiers & input.editing)) root.textOpenRequested(false)
+      else event.accepted = false
     }
     Keys.onRightPressed: function(event) {
-      if (!root.hasSelection || input.text !== "") {
-        event.accepted = false
-        return
-      }
-      root.collapseRequested(false)
       event.accepted = true
+      if (root.hasSelection && input.text === "") root.foldRequested(false)
+      else if (root.hasSelection && input.cursorPosition === input.text.length
+               && !(event.modifiers & input.editing)) root.textOpenRequested(true)
+      else event.accepted = false
     }
 
     // Esc steps back one level: selection, then query, then the panel.

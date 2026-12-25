@@ -44,12 +44,22 @@ Column {
   // toggled or everything is collapsed.
   property var fullGroups: []
   readonly property int previewRows: 5
+  // Rows opened to their full text, by key, and how tall each of those is
+  // (reported by its delegate; kept here because the view drops delegates that
+  // scroll away). They stay open until closed, or until the panel reopens.
+  property var openTexts: []
+  property var openHeights: ({})
+  // The row opening or closing right now, for as long as that animates.
+  property string foldingText: ""
   readonly property var grouped: History.groupByApp(root.rows)
   readonly property var items: History.shownItems(root.grouped, root.collapsed,
                                                   root.expandAll && !root.expandFull,
                                                   root.fullGroups, root.unreadByApp,
                                                   root.previewRows, 100)
   readonly property int shownCount: root.items.length
+  // The view's height and how far it is scrolled, for the state dump.
+  readonly property alias viewHeight: list.height
+  readonly property real viewScroll: list.contentY - list.originY
 
   // The view's model holds only each shown row's key, kept in step with
   // `items` by syncModel() as inserts, moves and removals rather than a reset,
@@ -244,7 +254,8 @@ Column {
     })
   }
 
-  // Every group down to its header and newest row; ends Expand all.
+  // Every group down to its header and newest row, and every row to its
+  // closed height; ends Expand all.
   function collapseAll() {
     root.keepSelectionInGroup(function() {
       var keys = []
@@ -254,6 +265,7 @@ Column {
       root.expandAll = false
       root.expandFull = false
       root.collapsed = keys
+      root.closeAllTexts()
     })
   }
 
@@ -275,21 +287,80 @@ Column {
     })
   }
 
-  // Left collapses the selected row's group, Right expands it. Collapsing
-  // moves the selection to the group's surviving row, which leads it.
-  // Under Expand all, Right on a group still showing its preview shows all of
-  // it. toggleGroup keeps the selection in the group.
-  function setSelectedGroupCollapsed(collapse) {
+  // Left and Right on the selected row, one step a press (History.foldStep):
+  // Right unfolds its group, then opens its full text; Left closes the text,
+  // then folds the group. toggleGroup keeps the selection in the group.
+  function foldSelected(fold) {
     var row = root.selectedRow()
     if (!row) return
     var key = History.appKey(row)
-    var isCollapsed = root.collapsed.indexOf(key) >= 0
-    if (!collapse && !isCollapsed && root.expandAll && !root.expandFull && root.fullGroups.indexOf(key) < 0) {
+    var step = History.foldStep(fold, {
+      held: History.heldBack(root.items, root.currentIndex),
+      collapsed: root.collapsed.indexOf(key) >= 0,
+      previewed: root.expandAll && !root.expandFull && root.fullGroups.indexOf(key) < 0,
+      clipped: root.selectedClipped(),
+      textOpen: root.selectedTextOpen
+    })
+    Debug.log("list", "fold", fold, step)
+    if (step === "foldGroup" || step === "unfoldGroup") root.toggleGroup(key)
+    else if (step === "showAll")
       root.keepSelectionInGroup(function() { root.fullGroups = root.fullGroups.concat([key]) })
-      return
+    else if (step !== "") root.setTextOpen(root.selectedKey, step === "openText")
+  }
+
+  // The same for the text alone, while a search leaves the groups be.
+  function setSelectedTextOpen(open) {
+    if (root.hasSelection && (!open || root.selectedClipped()))
+      root.setTextOpen(root.selectedKey, open)
+  }
+
+  readonly property bool selectedTextOpen: root.hasSelection && root.openTexts.indexOf(root.selectedKey) >= 0
+
+  // Only the row's delegate knows whether its text is cut, and the wheel may
+  // have scrolled it out of existence: bring it back first.
+  function selectedClipped() {
+    if (!root.hasSelection) return false
+    list.positionViewAtIndex(root.currentIndex, ListView.Contain)
+    var entry = list.itemAtIndex(root.currentIndex)
+    return entry !== null && entry.clipped
+  }
+
+  function setTextOpen(key, open) {
+    if ((root.openTexts.indexOf(key) >= 0) === open) return
+    root.foldingText = key
+    foldingTimer.restart()
+    root.openTexts = open ? root.openTexts.concat([key])
+                          : root.openTexts.filter(function(k) { return k !== key })
+  }
+
+  function closeAllTexts() {
+    root.foldingText = ""
+    root.openTexts = []
+    root.openHeights = ({})
+  }
+
+  function noteHeight(key, height) {
+    if (root.openHeights[key] === height) return
+    var next = Object.assign({}, root.openHeights)
+    next[key] = height
+    root.openHeights = next
+  }
+
+  // Keeps the row being opened in view while it and the list grow.
+  function followFolding() {
+    if (root.foldingText === "") return
+    var at = root.itemKeys.indexOf(root.foldingText)
+    if (at >= 0) list.positionViewAtIndex(at, ListView.Contain)
+  }
+
+  Timer {
+    id: foldingTimer
+    // Past the end of the animation, so its last frame is still followed.
+    interval: root.motionDuration + 60
+    onTriggered: {
+      root.followFolding()
+      root.foldingText = ""
     }
-    if (isCollapsed === collapse) return
-    root.toggleGroup(key)
   }
 
   // Wheel distance in pixels: one mouse notch (120 units) moves ten rows;
@@ -336,17 +407,13 @@ Column {
   ListView {
     id: list
     width: parent.width
-    // As many whole entries as fit under maxHeight, each with its group header
-    // if it opens one, so the list never ends mid-row. Always at least one.
-    height: {
-      var total = 0
-      for (var i = 0; i < root.shownCount; i++) {
-        var next = total + root.rowHeight + (root.items[i].groupStart ? root.headerHeight : 0) + Style.space(2)
-        if (i > 0 && next - Style.space(2) > root.maxHeight) break
-        total = next
-      }
-      return Math.max(0, total - Style.space(2))
-    }
+    // Each entry with its group header if it opens one (History.listHeight).
+    height: History.listHeight(root.items.map(function(item, i) {
+      var open = root.openTexts.indexOf(root.itemKeys[i]) >= 0
+      var row = open ? root.openHeights[root.itemKeys[i]] || root.rowHeight : root.rowHeight
+      return { height: row + (item.groupStart ? root.headerHeight : 0), open: open }
+    }), list.spacing, root.maxHeight)
+    onHeightChanged: root.followFolding()
     // The card resizes with the rows instead of jumping.
     Behavior on height {
       NumberAnimation {
@@ -378,6 +445,7 @@ Column {
       readonly property var row: entry.item.row || ({})
       readonly property string groupKey: History.appKey(entry.row)
       readonly property bool groupCollapsed: root.collapsed.indexOf(entry.groupKey) >= 0
+      readonly property alias clipped: notification.clipped
 
       // 0 = collapsed out of the list, 1 = fully shown.
       property real reveal: 1
@@ -386,6 +454,8 @@ Column {
       height: content.implicitHeight * entry.reveal
       opacity: entry.reveal
       clip: entry.reveal < 1
+
+      onHeightChanged: if (root.foldingText === entry.key) root.followFolding()
 
       ListView.onAdd: arrive.start()
       ListView.onRemove: leave.start()
@@ -493,6 +563,7 @@ Column {
         }
 
         NotificationRow {
+          id: notification
           width: parent.width
           rowHeight: root.rowHeight
           tr: root.tr
@@ -503,6 +574,11 @@ Column {
           // A row folding away is never the selection, whatever index Qt gives it.
           selected: entry.lookup !== undefined && entry.index === root.currentIndex
 
+          textOpen: root.openTexts.indexOf(entry.key) >= 0
+          foldDuration: root.foldingText === entry.key ? root.motionDuration : 0
+          onFullHeightChanged: if (notification.textOpen) root.noteHeight(entry.key, notification.fullHeight)
+
+          onTextToggled: root.setTextOpen(entry.key, !notification.textOpen)
           onActivated: root.activated(entry.row)
           onRemoveRequested: root.removeRequested(String(entry.row.key || ""))
         }

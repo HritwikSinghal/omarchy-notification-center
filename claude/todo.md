@@ -7,12 +7,12 @@
   the shell (workstream "Where things live").
 - A shortcut is added in one place, `Shortcuts.js`; the footer hint and the key handler both
   read that table.
-- Before calling a change done: `tests/run.sh`, then `tests/e2e/smoke.py <dir>` and look at
-  its screenshots against the checklist in `docs/TESTING.md`. New logic gets a test that
+- Before calling a change done: `tests/run.sh`, then `tests/e2e/smoke.py <dir>` and
+  `tests/e2e/fulltext.py <dir>`, and look at their screenshots against the checklist in `docs/TESTING.md`. New logic gets a test that
   fails on a broken copy (mutation check), not just one that passes.
 
 ## Open
-- [ ] `notification-panel`: 2.0.0 at 6a82570, loaded; tests pass (60 unit, 31 e2e checks).
-  Next = push 6a82570; optional e2e for Spanish UI and mouse. Live action buttons PARKED
+- [ ] `notification-panel`: full-text rows on top of 2.0.0, loaded; tests pass (66 unit,
+  31 + 36 e2e checks). Next = push and cut 2.1.0; optional e2e for the Spanish UI. Live action buttons PARKED
   (minimal Service.qml patch vs upstream API request)
   -> `claude/workstreams/notification-panel.md`

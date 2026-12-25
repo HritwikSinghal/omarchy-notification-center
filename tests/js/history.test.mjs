@@ -268,3 +268,59 @@ test("removing a selected row keeps the selection in its group", () => {
   assert.equal(H.neighbourInGroup(items, 9), -1)
   assert.equal(H.neighbourInGroup(items, -1), -1)
 })
+
+// ---- reading a row's full text
+
+test("Right shows a group's held-back rows, then the row's full text", () => {
+  const step = (state) => H.foldStep(false, state)
+  const row = { held: 0, collapsed: false, previewed: false, clipped: true, textOpen: false }
+  assert.equal(step(row), "openText")
+  assert.equal(step({ ...row, textOpen: true }), "", "already open")
+  assert.equal(step({ ...row, clipped: false }), "", "nothing more to show")
+  assert.equal(step({ ...row, collapsed: true, held: 3 }), "unfoldGroup")
+  assert.equal(step({ ...row, previewed: true, held: 2 }), "showAll")
+})
+
+test("Right goes straight to the text when the group holds nothing back", () => {
+  // A one-row group is all there even when folded, and so is a group shorter
+  // than Expand all's preview: a press that changed nothing would look broken.
+  const row = { held: 0, collapsed: false, previewed: true, clipped: true, textOpen: false }
+  assert.equal(H.foldStep(false, row), "openText")
+  assert.equal(H.foldStep(false, { ...row, previewed: false, collapsed: true }), "openText")
+  assert.equal(H.foldStep(false, { ...row, previewed: false, collapsed: true, clipped: false }), "unfoldGroup")
+})
+
+test("Left closes the text first, then folds the group", () => {
+  const row = { held: 0, collapsed: false, previewed: false, clipped: true, textOpen: true }
+  assert.equal(H.foldStep(true, row), "closeText")
+  assert.equal(H.foldStep(true, { ...row, textOpen: false }), "foldGroup")
+  assert.equal(H.foldStep(true, { ...row, textOpen: false, collapsed: true }), "")
+  assert.equal(H.foldStep(true, { ...row, collapsed: true }), "closeText", "an open row leading a folded group")
+})
+
+test("heldBack counts the group's rows that are not shown", () => {
+  const grouped = H.groupByApp(sample())
+  const collapsed = H.shownItems(grouped, ["a"], false, [], {}, 5, 100)
+  assert.equal(H.heldBack(collapsed, 0), 7)
+  assert.equal(H.heldBack(collapsed, 1), 0, "B is shown whole")
+  assert.equal(H.heldBack(H.shownItems(grouped, [], true, [], {}, 5, 100), 0), 3)
+  assert.equal(H.heldBack(collapsed, -1), 0)
+  assert.equal(H.heldBack(collapsed, 99), 0)
+})
+
+test("the list is as tall as the whole entries that fit", () => {
+  const rows = (...heights) => heights.map((height) => ({ height, open: false }))
+  assert.equal(H.listHeight([], 2, 300), 0)
+  assert.equal(H.listHeight(rows(100, 100), 2, 300), 202)
+  assert.equal(H.listHeight(rows(100, 100, 100), 2, 304), 304, "an exact fit counts")
+  assert.equal(H.listHeight(rows(100, 100, 100), 2, 303), 202, "never ends mid-row")
+  assert.equal(H.listHeight(rows(400, 100), 2, 300), 400, "always at least one")
+})
+
+test("an open row too tall to fit fills the list instead of shrinking it", () => {
+  const open = (height) => ({ height, open: true })
+  const row = { height: 100, open: false }
+  assert.equal(H.listHeight([row, open(150), row], 2, 300), 252, "one that fits is an ordinary entry")
+  assert.equal(H.listHeight([row, open(900), row], 2, 300), 300)
+  assert.equal(H.listHeight([open(900), row], 2, 300), 300, "even as the first: the list never outgrows its limit")
+})

@@ -85,7 +85,9 @@ Item {
       undo: { steps: root.undoStack.length, footer: root.undoText },
       list: { items: historyList.shownCount, selectedKey: historyList.selectedKey,
               expandAll: historyList.expandAll, expandFull: historyList.expandFull,
-              currentIndex: historyList.currentIndex, collapsed: historyList.collapsed },
+              currentIndex: historyList.currentIndex, collapsed: historyList.collapsed,
+              openTexts: historyList.openTexts, openHeights: historyList.openHeights,
+              height: historyList.viewHeight, scrolled: historyList.viewScroll },
       capture: { running: imageCapture.running, images: imageCapture.entries.length,
                  restarts: imageCapture.restarts, lastError: imageCapture.lastError,
                  script: imageCapture.scriptPath }
@@ -212,10 +214,11 @@ Item {
     root.anchorX = isFinite(x) && x > 0 ? x : -1
     root.opened = true;
     Debug.log("panel", "open", { anchorX: root.anchorX, rows: root.entries.length, unread: root.unread });
-    // Every open starts unfiltered, with the keyboard in the search line, so
-    // typing searches at once and Esc still closes.
+    // Every open starts unfiltered and with every row closed, the keyboard in
+    // the search line, so typing searches at once and Esc still closes.
     searchField.clear();
     historyList.clearSelection();
+    historyList.closeAllTexts();
     Qt.callLater(function () {
       if (root.opened)
         searchField.focusInput();
@@ -529,7 +532,9 @@ Item {
           onGroupNavigateRequested: function(delta) { historyList.moveGroup(delta) }
           onActivateRequested: historyList.activateSelected()
           onDeleteRequested: function(wholeGroup) { wholeGroup ? historyList.dismissSelectedGroup() : historyList.dismissSelected() }
-          onCollapseRequested: function(collapse) { historyList.setSelectedGroupCollapsed(collapse) }
+          selectionOpen: historyList.selectedTextOpen
+          onFoldRequested: function(fold) { historyList.foldSelected(fold) }
+          onTextOpenRequested: function(open) { historyList.setSelectedTextOpen(open) }
           onClearSelectionRequested: historyList.clearSelection()
           onShortcutPressed: function(action) {
             if (action === "markRead") root.markRead()

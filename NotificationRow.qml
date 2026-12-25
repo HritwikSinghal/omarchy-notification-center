@@ -8,8 +8,9 @@ import "Fonts.js" as Fonts
 
 // One notification: hover, new and unread fills, the new bar, the unread dot,
 // the app thumbnail, the metadata and text, the relative time, and the per-row
-// close. It reads the row it is given and reports gestures; it never acts on
-// one itself.
+// close. A title or body too long for its one line gets a chevron that opens
+// the row to its full text. It reads the row it is given and reports gestures;
+// it never acts on one itself.
 Rectangle {
   id: rowItem
 
@@ -19,7 +20,20 @@ Rectangle {
   // Arrived since the panel last closed: drawn stronger than unread, with an
   // accent bar on the left edge and a bold title. New rows are unread too.
   property bool isNew: false
+  // Height of a closed row; an open one is as tall as its text needs.
   property real rowHeight: Style.space(88)
+  // Whether the title and body show in full instead of one line each.
+  property bool textOpen: false
+  // Whether there is more text than a closed row shows. `truncated` is only
+  // true while the text is cut, so an open row keeps its chevron through
+  // textOpen.
+  readonly property bool clipped: rowItem.textOpen || title.truncated || body.truncated
+  readonly property real fullHeight: rowItem.textOpen
+    ? Math.max(rowItem.rowHeight, rowCol.implicitHeight + 2 * rowCol.y)
+    : rowItem.rowHeight
+  // How long opening or closing the text takes; 0 for no animation, so a row
+  // scrolled back into view does not replay it.
+  property int foldDuration: 0
   // The image the notification itself carried (ImageCapture); "" for none.
   property string imageUrl: ""
 
@@ -42,6 +56,7 @@ Rectangle {
 
   signal activated()
   signal removeRequested()
+  signal textToggled()
 
   // Relative time, in the reader's language.
   function ago(ts) {
@@ -58,11 +73,17 @@ Rectangle {
     return root.tr.t("time.days").arg(Math.trunc(d / 86400));
   }
 
+  // Text's own "no limit", for maximumLineCount.
+  readonly property int allLines: 2147483647
+
   // The keyboard selection: an accent fill and outline, stronger than hover.
   property bool selected: false
 
   width: parent ? parent.width : 0
-  height: rowHeight
+  height: fullHeight
+  // The full text is laid out at once; cut it at the row's edge while the row
+  // is still growing to it.
+  clip: rowItem.textOpen
   radius: Style.space(3)
   color: rowItem.selected
          ? Util.alpha(Commons.Color.accent, 0.16)
@@ -77,6 +98,14 @@ Rectangle {
   Behavior on color {
     ColorAnimation {
       duration: 90
+    }
+  }
+
+  Behavior on height {
+    enabled: rowItem.foldDuration > 0
+    NumberAnimation {
+      duration: rowItem.foldDuration
+      easing.type: Easing.OutCubic
     }
   }
 
@@ -125,7 +154,8 @@ Rectangle {
     id: thumb
     anchors.left: dot.right
     anchors.leftMargin: Style.space(8)
-    anchors.verticalCenter: parent.verticalCenter
+    // Centred in a closed row, and staying there when the row opens.
+    y: Math.round((rowItem.rowHeight - height) / 2)
     width: Style.space(40)
     height: width
     radius: Style.space(6)
@@ -196,10 +226,17 @@ Rectangle {
     anchors.leftMargin: Style.space(12)
     anchors.right: parent.right
     anchors.rightMargin: Style.space(40)
-    anchors.verticalCenter: parent.verticalCenter
+    // Centred in a closed row. Worked out from one line of title and body
+    // whether the row is open or not, so opening adds lines below and moves
+    // nothing already on screen.
+    readonly property real closedHeight: meta.height
+      + rowCol.spacing + title.height / Math.max(1, title.lineCount)
+      + (body.visible ? rowCol.spacing + body.height / Math.max(1, body.lineCount) : 0)
+    y: Math.round((rowItem.rowHeight - closedHeight) / 2)
     spacing: Style.space(2)
 
     Item {
+      id: meta
       width: parent.width
       height: appText.implicitHeight
 
@@ -228,27 +265,30 @@ Rectangle {
     }
 
     Text {
+      id: title
       width: parent.width
       text: String(rowItem.row.summary || "")
       color: Commons.Color.popups.text
       font.family: Fonts.text
       font.pixelSize: Fonts.px(Style.font.body, Fonts.summary)
       font.weight: rowItem.isNew ? Font.Bold : Font.DemiBold
-      wrapMode: Text.WordWrap
-      maximumLineCount: 1
+      // Wrap, not WordWrap: a long URL has no word break to wrap at.
+      wrapMode: Text.Wrap
+      maximumLineCount: rowItem.textOpen ? rowItem.allLines : 1
       elide: Text.ElideRight
       textFormat: Text.PlainText
     }
 
     Text {
+      id: body
       width: parent.width
       visible: String(rowItem.row.body || "") !== ""
       text: String(rowItem.row.body || "")
       color: Util.alpha(Commons.Color.popups.text, 0.8)
       font.family: Fonts.text
       font.pixelSize: Fonts.px(Style.font.body, Fonts.body)
-      wrapMode: Text.WordWrap
-      maximumLineCount: 1
+      wrapMode: Text.Wrap
+      maximumLineCount: rowItem.textOpen ? rowItem.allLines : 1
       elide: Text.ElideRight
       textFormat: Text.PlainText
     }
@@ -262,5 +302,19 @@ Rectangle {
     anchors.topMargin: Style.space(6)
     emphasised: rowItem.selected
     onClicked: rowItem.removeRequested()
+  }
+
+  // Full text, under the close button in the space the text already leaves.
+  RoundButton {
+    anchors.right: parent.right
+    anchors.rightMargin: Style.space(6)
+    y: rowItem.rowHeight - height - Style.space(6)
+    visible: rowItem.clipped
+    // nf-fa chevron_down: down for more, up to close.
+    glyph: "\uf078"
+    glyphSize: Fonts.px(Style.font.body, Fonts.meta)
+    glyphRotation: rowItem.textOpen ? 180 : 0
+    emphasised: rowItem.selected
+    onClicked: rowItem.textToggled()
   }
 }

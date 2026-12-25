@@ -16,6 +16,7 @@ notification images.
   opened the panel;
 - a **panel under the bell** with the recent history, **grouped by app**, newest first;
 - **new rows stand out** with an accent bar and bold title; older unread rows keep a dot;
+- **long text opens in place**: a chevron on any row that does not fit shows all of it;
 - the **image a notification carried** (a screenshot, an album cover) shown on its row;
 - **search** by app, title or text;
 - **everything from the keyboard**, with every removal undoable for 10 seconds.
@@ -63,13 +64,18 @@ The search line always has the keyboard, so typing filters the list at once.
 | Up / Down | Select the previous / next row |
 | Tab / Shift+Tab | Jump to the next / previous app group |
 | Enter | Open the selected notification's app |
-| Left / Right | Fold / unfold the selected row's group (with an empty search) |
+| Right | Unfold the selected row's group, then show the row's full text |
+| Left | Close the full text, then fold the group |
 | Delete | Remove the selected row |
 | Shift+Delete | Remove the selected row's whole group |
 | Ctrl+Z | Undo the last removal (10 s; press again to go further back) |
 | Esc | Clear the selection, then the search, then close the panel |
 
-Clicking a row opens or focuses the app it came from. Click a group's header to fold it.
+Clicking a row opens or focuses the app it came from. Click a group's header to fold it,
+and the chevron on a cut-off row to read all of it.
+
+While you are searching, Left and Right move the text cursor. Right at the end of the
+search text opens the selected match, and Left closes it.
 
 ## The buttons
 
@@ -81,7 +87,7 @@ Each button's shortcut is written under it.
 | **Close all** | Ctrl+D | Removes every row and dismisses any notification still on screen |
 | **Clear history** | Ctrl+L | Removes every row from the panel |
 | **Expand all** | Ctrl+E | Opens every group, showing its newest 5 rows (or all its unread ones, if more); press again to show every row, and again to switch back |
-| **Collapse all** | Ctrl+Shift+E | Folds every group to its newest row |
+| **Collapse all** | Ctrl+Shift+E | Folds every group to its newest row and closes any full text |
 | **Close** | Esc | Closes the panel without changing anything |
 
 After **Close all** or **Clear history** the panel stays open and says how to undo it.
@@ -133,6 +139,8 @@ The plugin's own files:
   an action (a screenshot to open) opens exactly. Chat apps' messages are gone by the
   time they reach the history, so the plugin focuses or opens the app instead, and says
   so when it can do neither.
+- **Some apps cut their own messages.** The panel shows everything it was sent; text the
+  app dropped before sending is not recoverable.
 - **The count is per notification**, not per chat.
 - **The panel follows your desktop language.** Spanish and English are included.
 
@@ -149,10 +157,11 @@ omarchy-shell notification-center debug off
 ```sh
 tests/run.sh                      # unit tests
 tests/e2e/smoke.py /tmp/nce-out   # end to end, on a hidden desktop
+tests/e2e/fulltext.py /tmp/nce-ft # reading long notifications, same setup
 ```
 
-The end-to-end test runs its own isolated Omarchy desktop and never touches
-yours. See [docs/TESTING.md](docs/TESTING.md) for what it checks and how to
+The end-to-end tests run their own isolated Omarchy desktop and never touch
+yours. See [docs/TESTING.md](docs/TESTING.md) for what they check and how to
 drive it by hand.
 
 ## Uninstall

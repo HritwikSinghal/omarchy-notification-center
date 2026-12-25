@@ -293,3 +293,46 @@ function neighbourInGroup(items, index) {
   if (index > 0 && appKey(source[index - 1].row) === key) return index - 1
   return -1
 }
+
+// How many rows of the group at `index` the list is not showing, folded away
+// or beyond Expand all's preview.
+function heldBack(items, index) {
+  var source = Array.isArray(items) ? items : []
+  if (index < 0 || index >= source.length) return 0
+  var key = appKey(source[index].row)
+  var shown = source.filter(function(item) { return appKey(item.row) === key }).length
+  return Math.max(0, source[index].groupSize - shown)
+}
+
+// What Left (`fold`) or Right does to the selected row: Right shows more, the
+// group's held-back rows first and then the row's own full text; Left takes
+// that back in reverse. A step that would change nothing on screen is skipped,
+// so no press looks dead. `state` is { held, collapsed, previewed, clipped,
+// textOpen }; "" means nothing is left to do.
+function foldStep(fold, state) {
+  if (fold) {
+    if (state.textOpen) return "closeText"
+    return state.collapsed ? "" : "foldGroup"
+  }
+  if (state.held > 0 && state.collapsed) return "unfoldGroup"
+  if (state.held > 0 && state.previewed) return "showAll"
+  if (state.clipped && !state.textOpen) return "openText"
+  return state.collapsed ? "unfoldGroup" : ""
+}
+
+// Height of the list for `entries` ({ height, open }, in order, `gap` apart):
+// as many whole ones as fit in `max`, always at least one, so the list never
+// ends mid-row. A row opened to its full text can be taller than what is left,
+// even than the whole list; the list then takes all of `max` and scrolls.
+function listHeight(entries, gap, max) {
+  var total = 0
+  for (var i = 0; i < entries.length; i++) {
+    var next = total + (i > 0 ? gap : 0) + entries[i].height
+    if (next > max) {
+      if (entries[i].open) return max
+      if (i > 0) break
+    }
+    total = next
+  }
+  return total
+}

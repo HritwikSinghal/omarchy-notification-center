@@ -5,6 +5,19 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- A row whose title or body does not fit on one line gets a chevron that opens
+  it to its full text. From the keyboard, Right unfolds the group and then opens
+  the text, and Left takes that back; at the end of a search query Right opens
+  the selected match. Text taller than the list scrolls.
+
+### Changed
+
+- Right no longer needs an extra press on a group that has no more rows to show.
+
 ## [2.0.0] - 2026-10-31
 
 First release of this fork. Licensed GPL-3.0-or-later from here on; upstream's

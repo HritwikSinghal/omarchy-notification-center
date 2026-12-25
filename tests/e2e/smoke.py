@@ -108,7 +108,7 @@ def items(s):
     return s["list"]["items"]
 
 
-def main():
+def main(run_scenario):
     # A session someone else started would run old code and hold old state.
     current = os.path.join(os.environ.get("TMPDIR") or "/tmp", "nce-current")
     if os.path.exists(os.path.join(current, "ready")):
@@ -225,4 +225,4 @@ def run_scenario():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(run_scenario))

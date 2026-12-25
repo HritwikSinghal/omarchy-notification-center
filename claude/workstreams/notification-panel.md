@@ -1,16 +1,18 @@
 ---
 name: notification-panel
-description: Notification history panel -- this fork of the gabodev.notification-center Omarchy/Quickshell plugin: search, app groups, keyboard nav, Ctrl shortcuts, undo stack, new-since-open highlight, expand/collapse all, captured notification images (bus-monitor helper), card-sized window for 240Hz, GPLv3 relicense; plus the parked "live notifications with app action buttons" (mail Delete / Mark read) decision
-status: active, 2.0.0 shipped (resume point at top); live action buttons PARKED 2026-10-31
+description: Notification history panel -- this fork of the gabodev.notification-center Omarchy/Quickshell plugin: search, app groups, keyboard nav, Ctrl shortcuts, undo stack, new-since-open highlight, expand/collapse all, long / cut-off / truncated text opening in place (chevron), captured notification images (bus-monitor helper), card-sized window for 240Hz, GPLv3 relicense; plus the parked "live notifications with app action buttons" (mail Delete / Mark read) decision
+status: active, full-text rows done and unpushed (resume point at top); live action buttons PARKED 2026-10-31
 ---
 
 # Notification history panel
 
-## Resume point (2026-10-31, end of session)
-Release 2.0.0 at `6a82570`, installed and loaded; `bd1ce09` and earlier are pushed,
-`6a82570` (and this tracker update) are not. Licence GPL-3.0-or-later; upstream's MIT
-notice kept in LICENSE.MIT for code through 7ec034b. User-facing behaviour is documented
-in README.md and CHANGELOG.md (2.0.0); this file keeps only what those don't.
+## Resume point (2026-12-25)
+Rows open to their full text (chevron, or Right / Left), committed on top of 2.0.0 and
+loaded; not pushed, no version bump yet (CHANGELOG `Unreleased`). Everything through
+`c2db25f` is pushed. Upstream `main` was still at the fork point 7ec034b on 2026-12-25, so
+there is nothing to rebase. Licence GPL-3.0-or-later; upstream's MIT notice kept in
+LICENSE.MIT for code through 7ec034b. User-facing behaviour is documented in README.md and
+CHANGELOG.md; this file keeps only what those don't.
 
 State of the work:
 - Features: app groups, search, keyboard nav, footer shortcuts from one table
@@ -18,20 +20,31 @@ State of the work:
   collapse, Esc), undo stack for every removal (History.undoHide), NEW tier by
   `lastOpened`, captured notification images (capture/notify-capture.py, 160px thumbs,
   200 MB cap), bell counts NEW only.
-- Tests: `tests/run.sh` = 60 unit tests (32 JS, 28 Python), mutation score 92/94 (the 2
+- Tests: `tests/run.sh` = 66 unit tests (38 JS, 28 Python), mutation score 92/94 at 2.0.0 plus 19/19 for the full-text logic (the 2
   survivors: an equivalent mutant, and main() not calling expire(), which only a live
   busctl run reaches). `tests/e2e/smoke.py OUT` = 31 checks + 8 screenshots on the hidden
-  desktop (`tests/e2e/nce`); last run all pass and screenshots reviewed. Runbook and
+  desktop (`tests/e2e/nce`); last run all pass and screenshots reviewed.
+  `tests/e2e/fulltext.py OUT` = 36 checks + 8 screenshots, same setup. Runbook and
   screenshot checklist: `docs/TESTING.md`.
 - Bugs fixed today, by the bug-finder pass (`82d8032`) and by the new tests (`6a82570`):
   see CHANGELOG "Fixed" and the commit bodies. Not in the changelog: the helper's
   pending-image race, malformed bus messages, `file://` decoding, safeImage `..`, int pixel
   data.
 
+Full-text rows: only a row's delegate knows whether its text is cut (`Text.truncated`), so
+`HistoryList.selectedClipped()` brings the row into view and asks it. The view drops
+delegates that scroll away, so open rows' heights are kept in `openHeights`. What Left /
+Right do is decided in `History.foldStep`, the list's height in `History.listHeight`.
+Known limit: text taller than the list scrolls by wheel only, not by key.
+
+If upstream moves: `NotificationRow.qml`, `HistoryList.qml`, `Panel.qml` and `History.js`
+are rewritten here, so expect to port upstream's changes by hand rather than rebase clean.
+Upstream's row also cuts title and body to one line (since its first release).
+
 Next:
-1. Push `6a82570` and the tracker commit when the maintainer says so.
-2. Optional: e2e coverage for the Spanish interface (Omarchy language file) and mouse
-   clicks (needs a pointer tool such as wlrctl; none installed).
+1. Push, and cut 2.1.0, when the maintainer says so.
+2. Optional: e2e coverage for the Spanish interface (Omarchy language file) and for mouse
+   clicks beyond the chevron (`omarchy-agent-computer click X Y --foreground` works in nce).
 3. Parked: live action buttons (below).
 
 Debugging: `omarchy-shell notification-center debug on|off` (persisted in
