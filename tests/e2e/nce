@@ -96,33 +96,73 @@ cmd_inside() {
     done
   } > "$dir/env"
 
-  # A fixed-size headless screen for the panel and the screenshots; the
-  # nested window on the real desktop is switched off.
+  # A fixed-size headless screen for the panel and the screenshots. The nested
+  # window's output is off (hyprland.lua), so E2E is the only screen and has
+  # focus; check that, or the panel would open on the real desktop.
   hyprctl output create headless E2E > /dev/null
-  sleep 0.3
-  # With the nested window's output off, E2E is the only screen and so has focus.
-  hyprctl eval 'hl.monitor({ output = "WAYLAND-1", disabled = true })' > /dev/null
-
-  qs -p "$OMARCHY_PATH/shell" > "$dir/shell.log" 2>&1 &
-  for i in $(seq 1 150); do
-    omarchy-shell notification-center state 2> /dev/null | grep -q '"opened"' && break
-    sleep 0.2
+  for i in $(seq 1 50); do
+    [[ $(hyprctl monitors -j | jq -r 'map(.name) | join(" ")') == E2E ]] && break
+    sleep 0.1
   done
-  if omarchy-shell notification-center state 2> /dev/null | grep -q '"opened"'; then
-    touch "$dir/ready"
-    echo "nce: ready"
-  else
-    echo "nce: the plugin did not answer; see $dir/shell.log" >&2
+  if [[ $(hyprctl monitors -j | jq -r 'map(.name) | join(" ")') != E2E ]]; then
+    echo "nce: E2E is not the only screen: $(hyprctl monitors -j | jq -c 'map(.name)')" >&2
+    fail_session "$dir" "$hypr"
   fi
+
+  # The shell now and then crashes while starting (seen 2026-12-25: a segfault
+  # in KDE's icon loader, before any test ran), so give it three tries.
+  local try
+  for try in 1 2 3; do
+    start_shell "$dir" && break
+    echo "nce: the shell did not start (try $try of 3); see $dir/shell.log" >&2
+  done
+  if [[ ! -e $dir/ready ]]; then
+    echo "nce: the plugin did not answer; see $dir/shell.log" >&2
+    fail_session "$dir" "$hypr"
+  fi
+  echo "nce: ready"
   wait "$hypr" || true
   rm -f "$dir/ready"
+  stop_leftovers "$dir"
   echo "nce: session ended"
+}
+
+# Starts the shell and waits for the plugin to answer; fails as soon as the
+# shell is gone rather than waiting the time out.
+start_shell() {
+  local dir=$1 i
+  qs -p "$OMARCHY_PATH/shell" >> "$dir/shell.log" 2>&1 &
+  local shell=$!
+  for i in $(seq 1 150); do
+    if omarchy-shell notification-center state 2> /dev/null | grep -q '"opened"'; then
+      touch "$dir/ready"
+      return 0
+    fi
+    kill -0 "$shell" 2> /dev/null || return 1
+    sleep 0.2
+  done
+  kill "$shell" 2> /dev/null || true
+  return 1
+}
+
+# The shell's file watchers outlive it; they are recognised by this session's
+# own directory in their command line.
+stop_leftovers() {
+  pkill -f "^[^ ]*inotifywait .*$1/" || true
+}
+
+fail_session() {
+  touch "$1/failed"   # lets `nce wait` stop waiting
+  kill "$2" 2> /dev/null || true
+  stop_leftovers "$1"
+  exit 1
 }
 
 cmd_wait() {
   local i
   for i in $(seq 1 ${1:-60}); do
     [[ -e $CURRENT/ready ]] && return 0
+    [[ ! -e $CURRENT/failed ]] || die "the session failed to start; see its shell.log and hyprland.log"
     sleep 1
   done
   die "session not ready after ${1:-60}s"
